@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1080, height=1920, initial-scale=1.0">
+<title>AGENT_01 // 身体节律分析</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  background: #0a0a0c;
+  font-family: 'JetBrains Mono', 'Noto Sans SC', monospace;
+  color: #3bf4ff;
+}
+
+#container {
+  position: relative;
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+}
+
+canvas {
+  position: absolute;
+  left: 0;
+  width: 1080px;
+}
+
+#breathCanvas {
+  top: 0;
+  height: 480px;
+  z-index: 4;
+}
+
+#blinkCanvas {
+  top: 380px;
+  height: 480px;
+  z-index: 3;
+}
+
+#vocalCanvas {
+  top: 760px;
+  height: 480px;
+  z-index: 2;
+}
+
+#tremCanvas {
+  top: 1140px;
+  height: 480px;
+  z-index: 1;
+}
+
+/* Scanline overlay */
+#container::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 3px,
+    rgba(0,0,0,0.08) 3px,
+    rgba(0,0,0,0.08) 4px
+  );
+  z-index: 10;
+  pointer-events: none;
+}
+
+/* Layer labels */
+.layer-label {
+  position: absolute;
+  left: 32px;
+  font-size: 18px;
+  font-weight: 300;
+  letter-spacing: 3px;
+  opacity: 0.25;
+  z-index: 11;
+  pointer-events: none;
+  text-transform: uppercase;
+}
+
+#labelBreath { top: 40px; }
+#labelBlink { top: 420px; }
+#labelVocal { top: 800px; }
+#labelTrem { top: 1180px; }
+
+.layer-label .cn {
+  font-family: 'Noto Sans SC', sans-serif;
+  font-size: 16px;
+  display: block;
+  margin-top: 2px;
+  letter-spacing: 6px;
+}
+
+/* Top overlay */
+#topBar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 80px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  padding: 0 32px;
+  background: linear-gradient(to bottom, rgba(10,10,12,0.9) 0%, transparent 100%);
+}
+
+#topBar .agent-id {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 4px;
+}
+
+#topBar .agent-id .cn {
+  font-family: 'Noto Sans SC', sans-serif;
+  font-weight: 400;
+}
+
+#topBar .blink-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #3bf4ff;
+  margin-left: 16px;
+  animation: dotPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes dotPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.15; }
+}
+
+/* Bottom overlay */
+#bottomBar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 120px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 32px 24px;
+  background: linear-gradient(to top, rgba(10,10,12,0.95) 0%, transparent 100%);
+}
+
+#verdict {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 6px;
+  margin-bottom: 16px;
+  transition: color 0.5s;
+}
+
+
+/* Vertical divider lines between layers */
+.divider {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: rgba(59,244,255,0.06);
+  z-index: 9;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+<div id="container">
+  <canvas id="breathCanvas"></canvas>
+  <canvas id="blinkCanvas"></canvas>
+  <canvas id="vocalCanvas"></canvas>
+  <canvas id="tremCanvas"></canvas>
+
+  <div class="layer-label" id="labelBreath">BREATH<span class="cn">呼吸节律</span></div>
+  <div class="layer-label" id="labelBlink">BLINK PULSE<span class="cn">眨眼脉冲</span></div>
+  <div class="layer-label" id="labelVocal">VOCAL PROSODY<span class="cn">语音韵律</span></div>
+  <div class="layer-label" id="labelTrem">MUSCLE TREMOR<span class="cn">肌肉微震</span></div>
+
+  <div class="divider" style="top:480px;"></div>
+  <div class="divider" style="top:860px;"></div>
+  <div class="divider" style="top:1240px;"></div>
+
+  <div id="topBar">
+    <span class="agent-id">AGENT_01 // <span class="cn">身体节律</span></span>
+    <span class="blink-dot" id="statusDot"></span>
+  </div>
+
+  <div id="bottomBar">
+    <div id="verdict">RHYTHM: STANDBY</div>
+  </div>
+</div>
+
+<script>
+(function() {
+  // --- State ---
+  const state = {
+    tension: 0,
+    pitchVar: 0,
+    rhythmReg: 0,
+    stressLeak: 0,
+    blinkRate: 0,
+    fixStab: 0,
+    emotFlat: 0,
+    elapsed: 0,
+    sessionTime: 0,
+    audioSnapshot: null,
+    hasData: false
+  };
+
+  // --- Real Microphone Capture ---
+  let micCtx, micAnalyser, micTimeArray, micFreqArray, micActive = false;
+  let smoothedAmplitude = 0;
+  let smoothedLow = 0, smoothedMid = 0, smoothedHigh = 0;
+
+  async function initMicrophone() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micCtx = new AudioContext();
+      const src = micCtx.createMediaStreamSource(stream);
+      micAnalyser = micCtx.createAnalyser();
+      micAnalyser.fftSize = 2048;
+      micAnalyser.smoothingTimeConstant = 0.8;
+      src.connect(micAnalyser);
+      micTimeArray = new Uint8Array(micAnalyser.fftSize);
+      micFreqArray = new Uint8Array(micAnalyser.frequencyBinCount);
+      micActive = true;
+      state.hasData = true;
+      document.getElementById('statusDot').style.background = '#4eff4e';
+      console.log('[RHYTHM] Microphone initialized');
+    } catch(e) {
+      console.log('[RHYTHM] No mic access:', e.message);
+    }
+  }
+  initMicrophone();
+
+  // --- Canvas setup ---
+  const DPR = 1; // Fixed for installation display
+  const W = 1080;
+
+  function setupCanvas(id, h) {
+    const c = document.getElementById(id);
+    c.width = W * DPR;
+    c.height = h * DPR;
+    c.style.width = W + 'px';
+    c.style.height = h + 'px';
+    const ctx = c.getContext('2d');
+    ctx.scale(DPR, DPR);
+    return ctx;
+  }
+
+  const ctxBreath = setupCanvas('breathCanvas', 480);
+  const ctxBlink = setupCanvas('blinkCanvas', 480);
+  const ctxVocal = setupCanvas('vocalCanvas', 480);
+  const ctxTrem = setupCanvas('tremCanvas', 480);
+
+  // --- Color interpolation ---
+  function lerpColor(t) {
+    // cyan (#3bf4ff) -> red (#ff3b3b)
+    t = Math.max(0, Math.min(1, t));
+    const r = Math.round(59 + (255 - 59) * t);
+    const g = Math.round(244 + (59 - 244) * t);
+    const b = Math.round(255 + (59 - 255) * t);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function lerpColorAlpha(t, a) {
+    t = Math.max(0, Math.min(1, t));
+    const r = Math.round(59 + (255 - 59) * t);
+    const g = Math.round(244 + (59 - 244) * t);
+    const b = Math.round(255 + (59 - 255) * t);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+
+  // --- Wave history buffers for scrolling waveforms ---
+  const HISTORY_LEN = W;
+  const breathHistory = new Float32Array(HISTORY_LEN);
+  const blinkHistory = new Float32Array(HISTORY_LEN);
+  const vocalHistory = new Float32Array(HISTORY_LEN);
+  const tremHistory = new Float32Array(HISTORY_LEN);
+
+  // Blink pulse state
+  let nextBlinkTime = 0;
+  let blinkPulsePhase = -1; // -1 = no pulse
+
+  // --- Noise function ---
+  function noise(x) {
+    const xi = Math.floor(x);
+    const xf = x - xi;
+    const smooth = xf * xf * (3 - 2 * xf);
+    const a = Math.sin(xi * 127.1 + xi * 311.7) * 43758.5453;
+    const b = Math.sin((xi + 1) * 127.1 + (xi + 1) * 311.7) * 43758.5453;
+    return (a - Math.floor(a)) * (1 - smooth) + (b - Math.floor(b)) * smooth;
+  }
+
+  // --- BroadcastChannel ---
+  let channel;
+  try {
+    channel = new BroadcastChannel('turing-sync');
+    channel.onmessage = function(e) {
+      const d = e.data;
+      if (d && d.type === 'tick') {
+        state.hasData = true;
+        if (d.metrics) {
+          state.pitchVar = d.metrics.pitchVar || 0;
+          state.rhythmReg = d.metrics.rhythmReg || 0;
+          state.stressLeak = d.metrics.stressLeak || 0;
+          state.blinkRate = d.metrics.blinkRate || 0;
+          state.fixStab = d.metrics.fixStab || 0;
+          state.emotFlat = d.metrics.emotFlat || 0;
+        }
+        if (d.tension !== undefined) state.tension = d.tension;
+        if (d.elapsed !== undefined) state.elapsed = d.elapsed;
+        if (d.sessionTime !== undefined) state.sessionTime = d.sessionTime;
+        state.audioSnapshot = d.audioSnapshot || null;
+      }
+    };
+    // Send heartbeat for launcher status
+    setInterval(() => channel.postMessage({ type: 'heartbeat', screen: 'left1' }), 2000);
+  } catch(e) {
+    // BroadcastChannel not supported
+  }
+
+  // --- DOM refs ---
+  const verdictEl = document.getElementById('verdict');
+  const statusDotEl = document.getElementById('statusDot');
+
+  // --- 5-minute auto-cycle ---
+  const CYCLE_MS = 5 * 60 * 1000;
+  let cycleStartTime = performance.now();
+
+  function resetCycle() {
+    cycleStartTime = performance.now();
+    // Clear all waveform history buffers
+    breathHistory.fill(0);
+    blinkHistory.fill(0);
+    vocalHistory.fill(0);
+    tremHistory.fill(0);
+    // Reset state
+    state.tension = 0;
+    state.pitchVar = 0; state.rhythmReg = 0; state.stressLeak = 0;
+    state.blinkRate = 0; state.fixStab = 0; state.emotFlat = 0;
+    state.elapsed = 0; state.hasData = micActive; // keep hasData true if mic is live
+    smoothedAmplitude = 0; smoothedLow = 0; smoothedMid = 0; smoothedHigh = 0;
+    blinkPulsePhase = -1; nextBlinkTime = 0;
+  }
+
+  // --- Animation ---
+  let frame = 0;
+  let lastTime = performance.now();
+
+  function shiftPush(arr, val) {
+    for (let i = 0; i < arr.length - 1; i++) arr[i] = arr[i + 1];
+    arr[arr.length - 1] = val;
+  }
+
+  function drawWave(ctx, history, h, opacity, lineWidth, glowSize) {
+    const color = lerpColor(state.tension);
+    const mid = h / 2;
+
+    // Glow
+    ctx.save();
+    ctx.globalAlpha = opacity * 0.3;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth + glowSize;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = glowSize * 2;
+    ctx.beginPath();
+    for (let x = 0; x < W; x++) {
+      const y = mid + history[x] * mid * 0.8;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Main line
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = glowSize;
+    ctx.beginPath();
+    for (let x = 0; x < W; x++) {
+      const y = mid + history[x] * mid * 0.8;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawGrid(ctx, w, h, opacity) {
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.strokeStyle = 'rgba(59,244,255,0.04)';
+    ctx.lineWidth = 1;
+    // Horizontal center line
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+    // Vertical grid
+    for (let x = 0; x < w; x += 108) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function update(now) {
+    const dt = (now - lastTime) / 1000;
+    lastTime = now;
+    frame++;
+
+    // Auto-cycle every 5 minutes
+    if (now - cycleStartTime >= CYCLE_MS) resetCycle();
+
+    const t = now / 1000;
+    const hasData = state.hasData;
+
+    // --- Get real audio data if mic is active ---
+    if (micActive && micAnalyser) {
+      micAnalyser.getByteTimeDomainData(micTimeArray);
+      micAnalyser.getByteFrequencyData(micFreqArray);
+
+      // Calculate overall amplitude
+      let ampSum = 0;
+      for (let i = 0; i < micTimeArray.length; i++) {
+        const v = (micTimeArray[i] - 128) / 128;
+        ampSum += v * v;
+      }
+      const rms = Math.sqrt(ampSum / micTimeArray.length);
+      smoothedAmplitude = smoothedAmplitude * 0.8 + rms * 0.2;
+
+      // Frequency band analysis
+      const binCount = micFreqArray.length;
+      const lowEnd = Math.floor(binCount * 0.1);
+      const midEnd = Math.floor(binCount * 0.4);
+      let lSum = 0, mSum = 0, hSum = 0;
+      for (let i = 0; i < lowEnd; i++) lSum += micFreqArray[i];
+      for (let i = lowEnd; i < midEnd; i++) mSum += micFreqArray[i];
+      for (let i = midEnd; i < binCount; i++) hSum += micFreqArray[i];
+      smoothedLow = smoothedLow * 0.85 + (lSum / lowEnd / 255) * 0.15;
+      smoothedMid = smoothedMid * 0.85 + (mSum / (midEnd - lowEnd) / 255) * 0.15;
+      smoothedHigh = smoothedHigh * 0.85 + (hSum / (binCount - midEnd) / 255) * 0.15;
+
+      // Derive tension from audio energy
+      state.tension = Math.min(1, smoothedAmplitude * 4);
+    }
+
+    const tension = state.tension;
+
+    // --- Compute new sample for each layer ---
+
+    // 1. BREATH: driven by low-freq audio envelope (real) or simulated
+    let breathVal = 0;
+    if (hasData) {
+      if (micActive) {
+        // Low frequency envelope creates breathing-like wave
+        breathVal = smoothedLow * 3 * Math.sin(t * 0.4 * Math.PI * 2);
+        breathVal += smoothedAmplitude * 2 * Math.sin(t * 0.15 * Math.PI * 2 + 0.5);
+        breathVal += tension * 0.2 * (noise(t * 2) * 2 - 1);
+      } else {
+        const breathFreq = 0.15 + tension * 0.1;
+        breathVal = Math.sin(t * breathFreq * Math.PI * 2);
+        breathVal += tension * 0.4 * Math.sin(t * 0.73 * Math.PI * 2 + 1.3);
+        breathVal += tension * 0.15 * (noise(t * 3) * 2 - 1);
+      }
+      breathVal = Math.max(-1, Math.min(1, breathVal));
+    }
+    shiftPush(breathHistory, breathVal);
+
+    // 2. BLINK PULSE: triggered by audio transients (real) or simulated
+    let blinkVal = 0;
+    if (hasData) {
+      if (micActive) {
+        // Audio transients create pulse spikes
+        const instantAmp = Math.abs((micTimeArray[0] - 128) / 128);
+        if (instantAmp > 0.3 && blinkPulsePhase < 0) {
+          blinkPulsePhase = 0;
+        }
+      } else {
+        const blinkInterval = state.blinkRate > 0 ? (1 / (state.blinkRate / 60)) : 3;
+        if (blinkPulsePhase < 0) {
+          nextBlinkTime -= dt;
+          if (nextBlinkTime <= 0) {
+            blinkPulsePhase = 0;
+            nextBlinkTime = blinkInterval + tension * 0.5 * (Math.random() - 0.5);
+          }
+        }
+      }
+      if (blinkPulsePhase >= 0) {
+        blinkPulsePhase += dt * 12;
+        if (blinkPulsePhase < 1) {
+          const p = blinkPulsePhase;
+          blinkVal = Math.exp(-p * 4) * Math.sin(p * Math.PI * 3);
+          blinkVal *= (0.7 + tension * 0.3);
+        } else {
+          blinkPulsePhase = -1;
+        }
+      }
+      blinkVal += tension * 0.08 * (noise(t * 20) * 2 - 1);
+    }
+    shiftPush(blinkHistory, blinkVal);
+
+    // 3. VOCAL PROSODY: real-time audio waveform (real) or simulated
+    let vocalVal = 0;
+    if (hasData) {
+      if (micActive && micTimeArray) {
+        // Use real microphone waveform directly
+        const idx = frame % micTimeArray.length;
+        vocalVal = (micTimeArray[idx] - 128) / 128;
+        // Amplify for visual impact
+        vocalVal *= (1.5 + tension * 1.5);
+      } else if (state.audioSnapshot && state.audioSnapshot.length > 0) {
+        const idx = frame % state.audioSnapshot.length;
+        vocalVal = ((state.audioSnapshot[idx] || 128) - 128) / 128;
+      } else {
+        const pv = state.pitchVar;
+        const sl = state.stressLeak;
+        vocalVal = 0.3 * Math.sin(t * (2 + pv * 3) * Math.PI * 2);
+        vocalVal += 0.2 * Math.sin(t * (5 + pv * 5) * Math.PI * 2 + 0.5);
+        vocalVal += sl * 0.3 * Math.sin(t * 11.3 * Math.PI * 2);
+        vocalVal *= (0.4 + pv * 0.6);
+      }
+      vocalVal = Math.max(-1, Math.min(1, vocalVal));
+    }
+    shiftPush(vocalHistory, vocalVal);
+
+    // 4. MUSCLE TREMOR: high-freq audio content (real) or simulated noise
+    let tremVal = 0;
+    if (hasData) {
+      if (micActive) {
+        // High frequency content drives tremor visualization
+        tremVal = smoothedHigh * 8 * (noise(t * 40) * 2 - 1);
+        tremVal += smoothedAmplitude * 3 * (noise(t * 67 + 100) * 2 - 1);
+        tremVal += tension * 0.15 * Math.sin(t * 30 * Math.PI * 2);
+      } else {
+        const baseAmp = 0.05 + tension * 0.45;
+        tremVal = baseAmp * (noise(t * 40) * 2 - 1);
+        tremVal += baseAmp * 0.6 * (noise(t * 67 + 100) * 2 - 1);
+        tremVal += baseAmp * 0.3 * Math.sin(t * 30 * Math.PI * 2);
+      }
+      tremVal = Math.max(-1, Math.min(1, tremVal));
+    }
+    shiftPush(tremHistory, tremVal);
+
+    // --- Render ---
+    const canvasH = 480;
+
+    // Clear all
+    ctxBreath.clearRect(0, 0, W, canvasH);
+    ctxBlink.clearRect(0, 0, W, canvasH);
+    ctxVocal.clearRect(0, 0, W, canvasH);
+    ctxTrem.clearRect(0, 0, W, canvasH);
+
+    // Grids
+    drawGrid(ctxBreath, W, canvasH, 1);
+    drawGrid(ctxBlink, W, canvasH, 1);
+    drawGrid(ctxVocal, W, canvasH, 1);
+    drawGrid(ctxTrem, W, canvasH, 1);
+
+    // Waves
+    drawWave(ctxBreath, breathHistory, canvasH, 0.7, 2.5, 8);
+    drawWave(ctxBlink, blinkHistory, canvasH, 0.55, 2, 6);
+    drawWave(ctxVocal, vocalHistory, canvasH, 0.5, 1.8, 5);
+    drawWave(ctxTrem, tremHistory, canvasH, 0.35, 1.2, 4);
+
+    // --- Fill glow beneath breath wave ---
+    ctxBreath.save();
+    const breathColor = lerpColorAlpha(tension, 0.06);
+    ctxBreath.fillStyle = breathColor;
+    ctxBreath.beginPath();
+    ctxBreath.moveTo(0, canvasH / 2 + breathHistory[0] * canvasH * 0.4);
+    for (let x = 1; x < W; x++) {
+      ctxBreath.lineTo(x, canvasH / 2 + breathHistory[x] * canvasH * 0.4);
+    }
+    ctxBreath.lineTo(W, canvasH);
+    ctxBreath.lineTo(0, canvasH);
+    ctxBreath.closePath();
+    ctxBreath.fill();
+    ctxBreath.restore();
+
+    // --- Update UI ---
+    // Verdict
+    if (!hasData) {
+      verdictEl.textContent = 'RHYTHM: STANDBY';
+      verdictEl.style.color = 'rgba(59,244,255,0.4)';
+    } else if (tension < 0.3) {
+      verdictEl.textContent = 'RHYTHM: ORGANIC';
+      verdictEl.style.color = '#3bf4ff';
+    } else if (tension < 0.65) {
+      verdictEl.textContent = 'RHYTHM: SUPPRESSED';
+      verdictEl.style.color = lerpColor(0.5);
+    } else {
+      verdictEl.textContent = 'RHYTHM: PERFORMANCE DETECTED';
+      verdictEl.style.color = '#ff3b3b';
+    }
+
+    // Status dot color
+    statusDotEl.style.background = hasData ? lerpColor(tension) : 'rgba(59,244,255,0.3)';
+    statusDotEl.style.animationDuration = hasData ? (1.5 - tension * 0.8) + 's' : '2.5s';
+
+    // Label opacity shift
+    const labels = document.querySelectorAll('.layer-label');
+    labels.forEach(l => {
+      l.style.color = lerpColorAlpha(tension, 0.2 + tension * 0.15);
+    });
+
+    requestAnimationFrame(update);
+  }
+
+  requestAnimationFrame(update);
+})();
+</script>
+</body>
+</html>

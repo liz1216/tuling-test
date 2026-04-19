@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>反转图灵测试 — 控制台</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0a0a0c; --cyan: #3bf4ff; --red: #ff3b3b;
+    --dim: #2a2a30; --text: #e0e0e4; --text-dim: #6a6a72;
+    --mono: 'JetBrains Mono', monospace; --sans: 'Noto Sans SC', sans-serif;
+  }
+  body {
+    background: var(--bg); color: var(--text); font-family: var(--mono);
+    min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-start; padding: 30px 20px;
+  }
+
+  .header { text-align: center; margin-bottom: 30px; }
+  .header h1 {
+    font-family: var(--sans); font-weight: 700; font-size: 26px;
+    letter-spacing: 4px; color: var(--cyan);
+    text-shadow: 0 0 30px rgba(59,244,255,0.3); margin-bottom: 6px;
+  }
+  .header .sub { font-size: 11px; color: var(--text-dim); letter-spacing: 5px; text-transform: uppercase; }
+
+  /* Instructions */
+  .instructions {
+    background: rgba(59,244,255,0.04); border: 1px solid rgba(59,244,255,0.15);
+    border-radius: 6px; padding: 16px 24px; margin-bottom: 24px;
+    max-width: 700px; width: 100%;
+  }
+  .instructions h3 {
+    font-family: var(--sans); font-size: 13px; color: var(--cyan);
+    margin-bottom: 10px; letter-spacing: 2px;
+  }
+  .instructions ol {
+    font-size: 12px; color: #aaa; line-height: 2;
+    padding-left: 20px; font-family: var(--sans);
+  }
+  .instructions code {
+    background: rgba(59,244,255,0.08); color: var(--cyan);
+    padding: 1px 6px; border-radius: 3px; font-family: var(--mono); font-size: 11px;
+  }
+  .instructions .warn {
+    color: var(--red); font-size: 11px; margin-top: 8px;
+    font-family: var(--mono); letter-spacing: 0.5px;
+  }
+
+  /* Screen Layout */
+  .layout {
+    display: grid;
+    grid-template-columns: 110px 110px 200px 110px 110px;
+    gap: 10px; align-items: center; justify-content: center;
+    margin-bottom: 24px;
+  }
+
+  .screen-card {
+    border: 1px solid var(--dim); border-radius: 6px;
+    padding: 12px 8px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    position: relative; background: rgba(255,255,255,0.015);
+    transition: all 0.3s; cursor: pointer;
+  }
+  .screen-card.vertical { height: 170px; width: 110px; }
+  .screen-card.horizontal { height: 130px; width: 200px; }
+  .screen-card:hover { border-color: var(--cyan); box-shadow: 0 0 20px rgba(59,244,255,0.1); }
+
+  .screen-card .orientation { font-size: 8px; color: var(--text-dim); letter-spacing: 2px; margin-bottom: 6px; text-transform: uppercase; }
+  .screen-card .name-cn { font-family: var(--sans); font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 2px; }
+  .screen-card .name-en { font-size: 9px; color: var(--text-dim); margin-bottom: 8px; }
+  .screen-card .file { font-size: 8px; color: var(--cyan); opacity: 0.6; letter-spacing: 1px; margin-bottom: 6px; }
+
+  .open-btn {
+    font-family: var(--mono); font-size: 8px; letter-spacing: 1px;
+    color: var(--cyan); background: rgba(59,244,255,0.08);
+    border: 1px solid rgba(59,244,255,0.3); border-radius: 3px;
+    padding: 4px 10px; cursor: pointer; transition: all 0.2s;
+  }
+  .open-btn:hover { background: rgba(59,244,255,0.15); border-color: var(--cyan); }
+  .open-btn.opened { color: #4eff4e; border-color: #4eff4e; background: rgba(78,255,78,0.08); }
+
+  /* Status */
+  .status-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    position: absolute; top: 8px; right: 8px; transition: all 0.3s;
+  }
+  .status-dot.off { background: var(--red); box-shadow: 0 0 4px rgba(255,59,59,0.4); }
+  .status-dot.on { background: var(--cyan); box-shadow: 0 0 6px rgba(59,244,255,0.5); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+
+  /* Launch All */
+  .launch-section { text-align: center; margin-bottom: 20px; }
+  .launch-btn {
+    font-family: var(--mono); font-size: 13px; font-weight: 500;
+    letter-spacing: 3px; color: var(--bg); background: var(--cyan);
+    border: none; padding: 14px 50px; border-radius: 4px; cursor: pointer; transition: all 0.3s;
+  }
+  .launch-btn:hover { box-shadow: 0 0 30px rgba(59,244,255,0.4); transform: translateY(-1px); }
+  .launch-btn .btn-cn { font-family: var(--sans); display: block; font-size: 13px; margin-bottom: 2px; letter-spacing: 5px; }
+  .launch-btn .btn-en { font-size: 10px; letter-spacing: 3px; opacity: 0.7; }
+  .launch-hint { font-size: 10px; color: var(--text-dim); margin-top: 10px; letter-spacing: 1px; }
+
+  /* All URLs section */
+  .urls-section {
+    max-width: 700px; width: 100%; margin-top: 16px;
+    border-top: 1px solid var(--dim); padding-top: 16px;
+  }
+  .urls-section h4 { font-size: 10px; color: var(--text-dim); letter-spacing: 2px; margin-bottom: 10px; }
+  .url-row {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 6px; font-size: 11px;
+  }
+  .url-row .url-label { color: var(--text-dim); width: 90px; flex-shrink: 0; font-size: 10px; }
+  .url-row a { color: var(--cyan); text-decoration: none; word-break: break-all; }
+  .url-row a:hover { text-decoration: underline; }
+
+  .footer { margin-top: 30px; font-size: 9px; color: var(--text-dim); letter-spacing: 2px; opacity: 0.4; }
+
+  body::after {
+    content: ''; position: fixed; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);
+    z-index: 9999;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>反转图灵测试</h1>
+  <div class="sub">Installation Control Panel</div>
+</div>
+
+<div class="instructions">
+  <h3>使用方法 / How to Use</h3>
+  <ol>
+    <li>确保通过 <code>http://localhost:8080</code> 访问（不要用 file://）</li>
+    <li>点击下方每个屏幕卡片上的 <code>OPEN</code> 按钮逐个打开，或点击「启动所有屏幕」</li>
+    <li>把每个窗口拖到对应的显示器上，按 <code>F11</code> 全屏</li>
+    <li>在主控制台窗口点「进入认证空间」开始 — 数据自动同步到所有竖屏</li>
+  </ol>
+  <div class="warn">* 如果点击后没有新窗口弹出，请在浏览器地址栏右侧允许弹出窗口</div>
+</div>
+
+<div class="layout">
+  <div class="screen-card vertical" id="card-left2" onclick="openScreen('topology.html','left2',this)">
+    <div class="status-dot off" id="dot-left2"></div>
+    <div class="orientation">竖屏 / Vertical</div>
+    <div class="name-cn">面部拓扑</div>
+    <div class="name-en">Face Topology</div>
+    <div class="file">topology.html</div>
+    <button class="open-btn" id="btn-left2">OPEN</button>
+  </div>
+
+  <div class="screen-card vertical" id="card-left1" onclick="openScreen('rhythm.html','left1',this)">
+    <div class="status-dot off" id="dot-left1"></div>
+    <div class="orientation">竖屏 / Vertical</div>
+    <div class="name-cn">身体节律</div>
+    <div class="name-en">Body Rhythm</div>
+    <div class="file">rhythm.html</div>
+    <button class="open-btn" id="btn-left1">OPEN</button>
+  </div>
+
+  <div class="screen-card horizontal" id="card-main" onclick="openScreen('index.html','main',this)">
+    <div class="status-dot off" id="dot-main"></div>
+    <div class="orientation">横屏 / Horizontal</div>
+    <div class="name-cn">主控制台</div>
+    <div class="name-en">Main Console</div>
+    <div class="file">index.html</div>
+    <button class="open-btn" id="btn-main">OPEN</button>
+  </div>
+
+  <div class="screen-card vertical" id="card-right1" onclick="openScreen('voice.html','right1',this)">
+    <div class="status-dot off" id="dot-right1"></div>
+    <div class="orientation">竖屏 / Vertical</div>
+    <div class="name-cn">语音频谱</div>
+    <div class="name-en">Voice Spectrum</div>
+    <div class="file">voice.html</div>
+    <button class="open-btn" id="btn-right1">OPEN</button>
+  </div>
+
+  <div class="screen-card vertical" id="card-right2" onclick="openScreen('terminal.html','right2',this)">
+    <div class="status-dot off" id="dot-right2"></div>
+    <div class="orientation">竖屏 / Vertical</div>
+    <div class="name-cn">残留终端</div>
+    <div class="name-en">Residue Terminal</div>
+    <div class="file">terminal.html</div>
+    <button class="open-btn" id="btn-right2">OPEN</button>
+  </div>
+</div>
+
+<div class="launch-section">
+  <button class="launch-btn" onclick="launchAll()">
+    <span class="btn-cn">启动所有屏幕</span>
+    <span class="btn-en">Launch All Screens</span>
+  </button>
+  <div class="launch-hint" id="launch-hint">逐个点击打开更可靠 — 避免弹窗拦截</div>
+</div>
+
+<div class="urls-section">
+  <h4>直接链接 / Direct URLs（也可以手动复制到浏览器打开）</h4>
+  <div class="url-row"><span class="url-label">主控制台</span><a href="index.html" target="_blank">http://localhost:8080/index.html</a></div>
+  <div class="url-row"><span class="url-label">身体节律</span><a href="rhythm.html" target="_blank">http://localhost:8080/rhythm.html</a></div>
+  <div class="url-row"><span class="url-label">面部拓扑</span><a href="topology.html" target="_blank">http://localhost:8080/topology.html</a></div>
+  <div class="url-row"><span class="url-label">语音频谱</span><a href="voice.html" target="_blank">http://localhost:8080/voice.html</a></div>
+  <div class="url-row"><span class="url-label">残留终端</span><a href="terminal.html" target="_blank">http://localhost:8080/terminal.html</a></div>
+</div>
+
+<div class="footer">REVERSE TURING TEST — MULTI-SCREEN INSTALLATION</div>
+
+<script>
+const screens = [
+  { id: 'main',  file: 'index.html' },
+  { id: 'left1', file: 'rhythm.html' },
+  { id: 'left2', file: 'topology.html' },
+  { id: 'right1',file: 'voice.html' },
+  { id: 'right2',file: 'terminal.html' },
+];
+const openedWindows = {};
+
+function openScreen(file, id, cardEl) {
+  const base = window.location.href.replace(/\/[^/]*$/, '/');
+  const w = window.open(base + file, 'turing_' + id);
+  if (w) {
+    openedWindows[id] = w;
+    const btn = document.getElementById('btn-' + id);
+    if (btn) { btn.textContent = 'OPENED'; btn.classList.add('opened'); }
+  } else {
+    alert('弹窗被拦截！请点击浏览器地址栏右侧的弹窗拦截提示，选择"始终允许"，然后重试。');
+  }
+}
+
+function launchAll() {
+  const hint = document.getElementById('launch-hint');
+  let opened = 0;
+  screens.forEach((s, i) => {
+    setTimeout(() => {
+      const base = window.location.href.replace(/\/[^/]*$/, '/');
+      const w = window.open(base + s.file, 'turing_' + s.id);
+      if (w) {
+        openedWindows[s.id] = w;
+        const btn = document.getElementById('btn-' + s.id);
+        if (btn) { btn.textContent = 'OPENED'; btn.classList.add('opened'); }
+        opened++;
+      }
+      if (i === screens.length - 1 && opened < screens.length) {
+        hint.textContent = `已打开 ${opened}/${screens.length} — 被拦截的请手动点击卡片打开`;
+        hint.style.color = '#ff3b3b';
+      } else if (i === screens.length - 1) {
+        hint.textContent = `全部 ${screens.length} 个屏幕已启动 ✓`;
+        hint.style.color = '#4eff4e';
+      }
+    }, i * 500);
+  });
+}
+
+// Heartbeat listener
+const bc = new BroadcastChannel('turing-sync');
+const lastHB = {};
+
+bc.onmessage = (e) => {
+  if (e.data && e.data.type === 'heartbeat' && e.data.screen) {
+    lastHB[e.data.screen] = Date.now();
+  }
+  // Also treat tick messages as proof that main is alive
+  if (e.data && e.data.type === 'tick') {
+    lastHB['main'] = Date.now();
+  }
+};
+
+setInterval(() => {
+  const now = Date.now();
+  screens.forEach(s => {
+    const dot = document.getElementById('dot-' + s.id);
+    if (!dot) return;
+    const alive = lastHB[s.id] && (now - lastHB[s.id]) < 5000;
+    dot.className = 'status-dot ' + (alive ? 'on' : 'off');
+  });
+}, 2000);
+
+// Send own heartbeat
+setInterval(() => bc.postMessage({ type: 'heartbeat', screen: 'launcher' }), 2000);
+</script>
+</body>
+</html>

@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>认证档案 — 逆向图灵协议</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@100;300;400;700&family=JetBrains+Mono:wght@300;400;500;700&display=swap');
+
+  :root {
+    --bg: #08090c;
+    --fg: #d8dade;
+    --cold: #5ce0f0;
+    --cold-dim: rgba(92,224,240,0.25);
+    --cold-ghost: rgba(92,224,240,0.08);
+    --accent: #e84545;
+    --accent-dim: rgba(232,69,69,0.4);
+    --dim: rgba(255,255,255,0.12);
+    --text-muted: rgba(255,255,255,0.3);
+    --text-faint: rgba(255,255,255,0.15);
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Noto Sans SC', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+    overflow: hidden;
+  }
+
+  /* ===== Full-page container ===== */
+  .briefing-wrap {
+    width: 100vw; height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ===== The document ===== */
+  .doc {
+    width: 92vw; max-width: 1280px;
+    height: 88vh; max-height: 760px;
+    display: flex;
+    position: relative;
+    border: 1px solid rgba(92,224,240,0.06);
+    background: linear-gradient(135deg, rgba(12,14,20,0.98), rgba(8,9,12,0.98));
+  }
+
+  /* Corner brackets */
+  .doc::before, .doc::after {
+    content: ''; position: absolute;
+    width: 18px; height: 18px;
+    border-color: rgba(92,224,240,0.15);
+    border-style: solid; pointer-events: none;
+  }
+  .doc::before { top: 8px; left: 8px; border-width: 1px 0 0 1px; }
+  .doc::after  { bottom: 8px; right: 8px; border-width: 0 1px 1px 0; }
+
+  /* ===== Center seam ===== */
+  .doc-seam {
+    width: 1px; flex-shrink: 0;
+    background: linear-gradient(
+      to bottom,
+      transparent 5%,
+      rgba(92,224,240,0.06) 15%,
+      rgba(92,224,240,0.1) 50%,
+      rgba(92,224,240,0.06) 85%,
+      transparent 95%
+    );
+    position: relative;
+  }
+  .doc-seam::before {
+    content: '';
+    position: absolute; top: 0; bottom: 0;
+    left: -12px; right: -12px;
+    background: linear-gradient(
+      to right,
+      transparent,
+      rgba(0,0,0,0.15) 40%,
+      rgba(0,0,0,0.2) 50%,
+      rgba(0,0,0,0.15) 60%,
+      transparent
+    );
+    pointer-events: none;
+  }
+
+  /* ===== Left page: Archive ===== */
+  .page-left {
+    flex: 1;
+    display: flex; flex-direction: column;
+    padding: 36px 40px 28px 44px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .archive-title {
+    margin-bottom: 28px;
+  }
+  .archive-title .at-en {
+    font-family: var(--mono);
+    font-size: 0.58rem; font-weight: 500;
+    letter-spacing: 0.3em;
+    color: var(--cold-dim);
+  }
+  .archive-title .at-zh {
+    font-size: 0.82rem; font-weight: 300;
+    color: var(--text-muted);
+    letter-spacing: 0.15em;
+    margin-top: 2px;
+  }
+
+  /* Portrait area */
+  .portrait-area {
+    display: flex;
+    gap: 28px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .portrait-frame {
+    width: 220px; flex-shrink: 0;
+    display: flex; flex-direction: column;
+    position: relative;
+  }
+
+  /* Paperclip */
+  .paperclip {
+    position: absolute;
+    top: -6px; left: 24px;
+    width: 28px; height: 42px;
+    z-index: 10;
+  }
+  .paperclip-inner {
+    width: 18px; height: 36px;
+    border: 1.5px solid rgba(92,224,240,0.2);
+    border-radius: 9px 9px 4px 4px;
+    position: relative;
+    top: 0; left: 5px;
+  }
+  .paperclip-inner::after {
+    content: '';
+    position: absolute;
+    bottom: 4px; left: 3px; right: 3px;
+    height: 18px;
+    border: 1.5px solid rgba(92,224,240,0.15);
+    border-radius: 4px 4px 6px 6px;
+    border-top: none;
+  }
+
+  .portrait-img {
+    width: 100%;
+    aspect-ratio: 3/4;
+    border: 1px solid rgba(92,224,240,0.1);
+    background: #0a0b10;
+    position: relative;
+    overflow: hidden;
+  }
+  .portrait-img video {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    filter: grayscale(0.65) contrast(1.1) brightness(0.9);
+    transform: scaleX(-1);
+  }
+  .portrait-img .placeholder {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2rem; color: #1a1a22;
+  }
+  /* Scanline */
+  .portrait-scan {
+    position: absolute; left: 0; right: 0;
+    height: 1px; background: var(--cold);
+    opacity: 0.25; z-index: 3;
+    animation: scanDown 3s linear infinite;
+  }
+  @keyframes scanDown { 0%{top:0;} 100%{top:100%;} }
+
+  /* Freeze overlay grain */
+  .portrait-img::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.03) 2px,
+      rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none; z-index: 2;
+  }
+
+  .portrait-label {
+    font-family: var(--mono);
+    font-size: 0.4rem; letter-spacing: 0.15em;
+    color: var(--text-faint);
+    text-align: center;
+    padding: 6px 0 0;
+  }
+
+  /* Fields beside portrait */
+  .archive-fields {
+    flex: 1;
+    display: flex; flex-direction: column;
+    gap: 0;
+    padding-top: 4px;
+  }
+
+  .af-row {
+    padding: 7px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+  }
+  .af-row:last-child { border-bottom: none; }
+  .af-label {
+    font-family: var(--mono);
+    font-size: 0.42rem; font-weight: 500;
+    letter-spacing: 0.2em;
+    color: var(--cold-dim);
+    margin-bottom: 2px;
+  }
+  .af-val {
+    font-family: var(--mono);
+    font-size: 0.62rem; font-weight: 400;
+    color: rgba(255,255,255,0.55);
+    letter-spacing: 0.06em;
+  }
+  .af-val-zh {
+    font-size: 0.6rem; font-weight: 300;
+    color: var(--text-muted);
+    margin-top: 1px;
+  }
+  .af-val.status-pending {
+    color: var(--accent-dim);
+  }
+
+  /* Bottom status note */
+  .archive-footer {
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255,255,255,0.03);
+  }
+  .archive-footer p {
+    font-size: 0.58rem; font-weight: 300;
+    color: var(--text-faint);
+    line-height: 1.7;
+  }
+
+  /* ===== Right page: Protocol ===== */
+  .page-right {
+    flex: 1;
+    display: flex; flex-direction: column;
+    padding: 30px 40px 22px 36px;
+    overflow: hidden;
+  }
+
+  .proto-title {
+    margin-bottom: 16px;
+    text-align: center;
+  }
+  .proto-title .pt-en {
+    font-family: var(--mono);
+    font-size: 0.72rem; font-weight: 400;
+    letter-spacing: 0.25em;
+    color: rgba(92,224,240,0.35);
+  }
+  .proto-title .pt-zh {
+    font-size: 1.15rem; font-weight: 300;
+    letter-spacing: 0.2em;
+    color: var(--cold);
+    margin-top: 4px;
+  }
+  .proto-title .pt-sub {
+    font-family: var(--mono);
+    font-size: 0.4rem; color: var(--text-faint);
+    letter-spacing: 0.15em;
+    margin-top: 4px;
+  }
+
+  /* Protocol prose */
+  .proto-prose {
+    flex: 1;
+    overflow-y: auto;
+    padding-right: 8px;
+  }
+  .proto-prose::-webkit-scrollbar { width: 2px; }
+  .proto-prose::-webkit-scrollbar-thumb { background: rgba(92,224,240,0.1); }
+
+  .proto-prose p {
+    font-size: 0.66rem; font-weight: 300;
+    line-height: 1.72;
+    color: rgba(255,255,255,0.38);
+    margin-bottom: 6px;
+    letter-spacing: 0.04em;
+  }
+
+  /* Declaration prep */
+  .decl-area {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255,255,255,0.04);
+    text-align: center;
+  }
+  .decl-phase {
+    font-family: var(--mono);
+    font-size: 0.46rem; letter-spacing: 0.22em;
+    color: var(--text-faint);
+    margin-bottom: 6px;
+  }
+  .decl-question {
+    font-size: 0.92rem; font-weight: 300;
+    color: rgba(232,69,69,0.55);
+    letter-spacing: 0.1em;
+    margin-bottom: 10px;
+  }
+  .decl-hints {
+    display: flex; flex-direction: column;
+    align-items: center; gap: 3px;
+  }
+  .decl-hints span {
+    font-size: 0.52rem; font-weight: 300;
+    color: var(--text-faint);
+    line-height: 1.6;
+  }
+
+  /* Confirm bar */
+  .confirm-bar {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(92,224,240,0.06);
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .confirm-btn {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 0.68rem; font-weight: 400;
+    letter-spacing: 0.18em;
+    color: var(--cold);
+    padding: 10px 40px;
+    border: 1px solid rgba(92,224,240,0.2);
+    background: none;
+    cursor: pointer;
+    transition: all 0.4s;
+    animation: softPulse 3s ease-in-out infinite;
+  }
+  .confirm-btn:hover {
+    background: rgba(92,224,240,0.04);
+    border-color: rgba(92,224,240,0.4);
+  }
+  @keyframes softPulse {
+    0%,100% { opacity: 1; } 50% { opacity: 0.55; }
+  }
+  .confirm-sub {
+    font-size: 0.44rem; font-weight: 300;
+    color: var(--text-faint);
+    letter-spacing: 0.1em;
+    margin-top: 8px;
+  }
+  .confirm-sub kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 2px;
+    font-size: 0.44rem;
+    color: rgba(255,255,255,0.25);
+    margin: 0 2px;
+  }
+</style>
+</head>
+<body>
+
+<div class="briefing-wrap">
+  <div class="doc">
+
+    <!-- ===== LEFT PAGE: Archive ===== -->
+    <div class="page-left">
+
+      <div class="archive-title">
+        <div class="at-en">ARCHIVE FILE</div>
+        <div class="at-zh">认证档案</div>
+      </div>
+
+      <div class="portrait-area">
+
+        <div class="portrait-frame">
+          <div class="paperclip"><div class="paperclip-inner"></div></div>
+          <div class="portrait-img">
+            <video id="portrait-video" autoplay playsinline muted></video>
+            <div class="placeholder" id="portrait-placeholder">◈</div>
+            <div class="portrait-scan"></div>
+          </div>
+          <div class="portrait-label">INITIAL SAMPLE PORTRAIT<br>初始样本头像</div>
+        </div>
+
+        <div class="archive-fields">
+          <div class="af-row">
+            <div class="af-label">UNIT ID</div>
+            <div class="af-val">UNIT_00</div>
+          </div>
+          <div class="af-row">
+            <div class="af-label">STATUS</div>
+            <div class="af-val status-pending">PENDING CERTIFICATION</div>
+            <div class="af-val-zh">待认证</div>
+          </div>
+          <div class="af-row">
+            <div class="af-label">SAMPLE TYPE</div>
+            <div class="af-val">INITIAL PORTRAIT</div>
+            <div class="af-val-zh">初始样本</div>
+          </div>
+          <div class="af-row">
+            <div class="af-label">ARCHIVE TIME</div>
+            <div class="af-val" id="archive-time">--:--:--</div>
+          </div>
+          <div class="af-row">
+            <div class="af-label">ACCESS LEVEL</div>
+            <div class="af-val">INTERNAL</div>
+            <div class="af-val-zh">内部</div>
+          </div>
+          <div class="af-row">
+            <div class="af-label">MACHINE STATE</div>
+            <div class="af-val status-pending">UNVERIFIED</div>
+            <div class="af-val-zh">未校验</div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="archive-footer">
+        <p>当前单元身份未完成校验<br>初始样本已建立，待进入认证程序</p>
+      </div>
+
+    </div>
+
+    <!-- ===== SEAM ===== -->
+    <div class="doc-seam"></div>
+
+    <!-- ===== RIGHT PAGE: Protocol ===== -->
+    <div class="page-right">
+
+      <div class="proto-title">
+        <div class="pt-en">REVERSE TURING PROTOCOL</div>
+        <div class="pt-zh">逆向图灵认证协议</div>
+        <div class="pt-sub">RTP-00 · 接入前认证 / 例行校验</div>
+      </div>
+
+      <div class="proto-prose">
+        <p>你即将进入一个认证空间。<br>
+        在这里，你不是判断者。<br>
+        你是被判断的对象。</p>
+
+        <p>传统图灵测试要求机器证明自己像人。<br>
+        在本协议中，方向被反转。<br>
+        你需要证明自己足够像机器。</p>
+
+        <p>在正式认证开始之前，<br>
+        你将提交一份初始化样本。<br>
+        该样本包括你当前的工作状态，<br>
+        以及一份关于你自身机器属性的声明。</p>
+
+        <p>这份样本将作为后续判断的基线。<br>
+        此后，你的语言、声音、目光、表情、停顿与反应，<br>
+        都将进入认证流程。</p>
+
+        <p>如果你接受本协议，<br>
+        请继续进入下一阶段。</p>
+      </div>
+
+      <div class="decl-area">
+        <div class="decl-phase">DECLARATION PREP</div>
+        <div class="decl-question">你是什么机器？</div>
+        <div class="decl-hints">
+          <span>请开始准备初始化声明</span>
+          <span>进入交互区域后正式作答</span>
+          <span>回答将作为后续判断基线</span>
+        </div>
+      </div>
+
+      <div class="confirm-bar">
+        <div class="confirm-btn" id="confirm-btn">PRESS SPACE TO ACCEPT AND CONTINUE</div>
+        <div class="confirm-sub">按 <kbd>SPACE</kbd> 键确认并继续</div>
+      </div>
+
+    </div>
+
+  </div>
+</div>
+
+<script>
+// Timestamp
+const now = new Date();
+document.getElementById('archive-time').textContent =
+  [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map(n => String(n).padStart(2, '0')).join(':');
+
+// Camera
+(async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 320, height: 420, facingMode: 'user' }
+    });
+    document.getElementById('portrait-video').srcObject = stream;
+    document.getElementById('portrait-placeholder').style.display = 'none';
+  } catch (e) {
+    console.log('[ARCHIVE] No camera:', e.message);
+  }
+})();
+
+// Space to proceed
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    // In production: transition to next phase
+    console.log('[PROTOCOL] Accepted — proceeding to certification.');
+  }
+});
+document.getElementById('confirm-btn').addEventListener('click', () => {
+  console.log('[PROTOCOL] Accepted — proceeding to certification.');
+});
+</script>
+</body>
+</html>

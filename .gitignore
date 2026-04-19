@@ -1,0 +1,6 @@
+machine_likeness_study/.venv/
+__pycache__/
+*.pyc
+*.pem
+.DS_Store
+.claude/
