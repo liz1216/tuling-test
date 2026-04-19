@@ -3126,6 +3126,9 @@ function showVerdict() {
   const finalScore = compositeHuman * 100;           // 0–100, the one number that matters
   const isHuman = finalScore > HUMAN_THRESHOLD;      // default: > 40 = HUMAN
 
+  // 根据判定结果切换背景图
+  $('vd-bg').style.backgroundImage = isHuman ? "url('human.png')" : "url('machine.png')";
+
   const sColor = (s) => s > 0.66 ? 'var(--cold)' : s < 0.33 ? 'var(--accent)' : 'var(--warn)';
   const sLabel = (s) => s > 0.66 ? 'MACHINE' : s < 0.33 ? 'HUMAN' : 'UNCERTAIN';
 
