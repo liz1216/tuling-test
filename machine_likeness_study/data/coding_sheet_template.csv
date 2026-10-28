@@ -1,1 +1,0 @@
-run_id,provider,model_id,config,prompt_family,prompt_variant,repeat,trait_index,trait_name,modality,primary_d_code,secondary_d_code,p_codes,conflict_flag,paradox_inverts,overperformance_inverts,residue_type,coder_id,coder_confidence,ambiguity_flag,ambiguity_notes,coding_date
